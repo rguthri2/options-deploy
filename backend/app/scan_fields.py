@@ -49,6 +49,10 @@ SCAN_FIELDS: list[ScanField] = [
     ScanField("price_to_book", "Price/Book Value Ratio", "Fundamentals", ""),
     ScanField("return_on_equity_pct", "Return on Equity (ROE)", "Fundamentals", "%"),
     ScanField("profit_margin_pct", "Net Profit Margin", "Fundamentals", "%"),
+    ScanField("net_income", "Net Income", "Fundamentals", "$"),
+    ScanField("total_cash", "Total Cash", "Fundamentals", "$"),
+    ScanField("revenue_growth_pct", "Revenue Growth (YoY)", "Fundamentals", "%"),
+    ScanField("pct_from_high_pct", "% From 52-Week High", "Price & Volume", "%"),
 ]
 
 SCAN_FIELDS_BY_KEY: dict[str, ScanField] = {f.key: f for f in SCAN_FIELDS}
@@ -59,13 +63,18 @@ class ScanFilter:
     field: str
     min: Optional[float] = None
     max: Optional[float] = None
+    # String equality (e.g. sector == "Technology"), used by the screener presets below for a
+    # categorical field -- not exposed in the numeric "Add Scan Filters" picker, which has no UI
+    # for picking a category, only a min/max range.
+    equals: Optional[str] = None
 
 
 def apply_filters(rows: list[dict], filters: list[ScanFilter]) -> list[dict]:
     """Keep only rows where every filter's field is present and within
-    [min, max] (either bound optional). A row missing a filtered field
-    entirely (e.g. a fundamental yfinance couldn't fetch) is excluded --
-    silently passing it would misrepresent an unknown value as a match."""
+    [min, max] (either bound optional) or matches `equals`. A row missing a
+    filtered field entirely (e.g. a fundamental yfinance couldn't fetch) is
+    excluded -- silently passing it would misrepresent an unknown value as
+    a match."""
     if not filters:
         return rows
     out = []
@@ -74,6 +83,9 @@ def apply_filters(rows: list[dict], filters: list[ScanFilter]) -> list[dict]:
         for f in filters:
             value = row.get(f.field)
             if value is None:
+                ok = False
+                break
+            if f.equals is not None and value != f.equals:
                 ok = False
                 break
             if f.min is not None and value < f.min:

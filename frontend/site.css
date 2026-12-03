@@ -333,6 +333,7 @@ a { color: inherit; }
   font-size: 0.85rem;
 }
 .filter-chip .filter-chip-label { font-weight: 600; }
+.filter-chip .filter-chip-value { color: var(--brand); font-weight: 600; }
 .filter-chip input {
   width: 100%;
   padding: 0.3rem 0.5rem;
@@ -426,6 +427,36 @@ a { color: inherit; }
 .scan-filter-field-btn.is-active { border-color: var(--brand); color: var(--brand); background: color-mix(in srgb, var(--brand) 8%, var(--surface-2)); }
 .scan-filter-field-btn .field-icon { font-size: 1rem; line-height: 1; }
 .scan-filter-empty-note { font-size: 0.85rem; color: var(--text-secondary); padding: 0.5rem 0 1rem; }
+
+/* --- Screener preset tabs: TradingView-style pill row of saved filter/sort
+   combinations ("Most capitalized", "Healthy growth technology stocks", ...). --- */
+.preset-tabs {
+  display: flex;
+  gap: 0.5rem;
+  overflow-x: auto;
+  padding-bottom: 0.25rem;
+  margin-bottom: 1rem;
+  scrollbar-width: thin;
+}
+.preset-tab {
+  all: unset;
+  cursor: pointer;
+  flex: 0 0 auto;
+  padding: 0.5rem 1rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.preset-tab:hover { border-color: var(--brand); color: var(--text-primary); }
+.preset-tab.is-active { background: var(--text); color: var(--surface); border-color: var(--text); }
+:root[data-theme="dark"] .preset-tab.is-active { background: var(--text); color: var(--surface-2); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .preset-tab.is-active { background: var(--text); color: var(--surface-2); }
+}
 
 .section-row {
   display: flex;

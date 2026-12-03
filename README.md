@@ -45,6 +45,19 @@ than faked. Filters apply **after** the base universe query (itself capped
 at `limit`, default 25, max 50) — narrowing the top N movers/volume leaders
 already found, not the full market.
 
+Above the filter picker, a row of **preset tabs** (`backend/app/scan_presets.py`,
+`/api/public/scan-presets`) — All stocks, Most capitalized, Highest net
+income, Highest cash, Close to new-high and undervalued, Healthy growth
+technology stocks, High capital efficiency stocks, Large/efficient/innovative
+— apply a saved filter + sort combination in one click, TradingView-style.
+TradingView doesn't publish the exact thresholds behind its own equivalent
+presets, so these are RG's own reconstruction of the same ideas (e.g.
+"healthy growth tech" = sector is Technology, revenue growth >= 10%, positive
+margin), not a verified replica — see the module docstring for the full
+reasoning behind each one, including where a preset's name promises more than
+any available field can measure (e.g. "innovative" has no quantifiable proxy
+here; the preset combines size, ROE, and growth instead).
+
 **Nothing here is financial advice**, and quotes/greeks/payoff figures are
 estimates — verify everything with your broker before acting on it. The app
 places real orders **only** if you explicitly configure it to (see
@@ -279,6 +292,7 @@ supports single-leg equity orders (no options orders, no multi-leg spreads
 - `GET /api/public/screen-stocks?min_price=&max_price=&min_volume=&min_change_pct=&direction=either|gainers|losers&min_market_cap=&limit=` — criteria-based stock screener (all params optional); public
 - `GET /api/public/profit-screener?...&filters=[{"field":,"min":,"max":}]` — **RG Profit Options Screener**: same base params as `/api/public/screen-stocks` above, each match enriched with `avg_volume` (20-day), `relative_volume` (today's volume / that average), `atr` (14-day, Wilder's method), and a handful of fundamentals, ranked by relative volume; an optional `filters` JSON array narrows further by any field from `/api/public/scan-fields` (each with its own min and/or max); public
 - `GET /api/public/scan-fields` — the RG Profit Options Screener's "Add Scan Filters" field registry, grouped by category; public
+- `GET /api/public/scan-presets` — the screener's preset filter/sort "views" (e.g. "Most capitalized"), shown as tabs; public
 - `GET /api/public/level2?symbol=AAPL` — **simulated** order-book depth (always carries `simulated: true` and a disclaimer — no free/available data source provides real Level 2 depth); public
 - `GET /api/broker/status` — which broker is active and whether live trading is enabled; auth required
 - `POST /api/broker/mode` — in-app Paper/Live toggle (`{"mode": "paper"|"etrade"}`), for flipping back and forth while testing strategies without editing env vars and restarting; only does anything once `LIVE_TRADING_ENABLED=true` is already set on the server — that env var remains the one gate the UI can never override; auth required

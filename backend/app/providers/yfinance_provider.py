@@ -153,6 +153,10 @@ class YFinanceProvider(MarketDataProvider):
         price_to_book = None
         return_on_equity_pct = None
         profit_margin_pct = None
+        net_income = None
+        total_cash = None
+        revenue_growth_pct = None
+        sector = None
         try:
             info = ticker.info
             name = info.get("shortName") or info.get("longName") or name
@@ -170,6 +174,11 @@ class YFinanceProvider(MarketDataProvider):
             return_on_equity_pct = round(roe * 100.0, 2) if roe is not None else None
             margin = _safe_float(info.get("profitMargins"), None)
             profit_margin_pct = round(margin * 100.0, 2) if margin is not None else None
+            net_income = info.get("netIncomeToCommon")
+            total_cash = info.get("totalCash")
+            rev_growth = _safe_float(info.get("revenueGrowth"), None)
+            revenue_growth_pct = round(rev_growth * 100.0, 2) if rev_growth is not None else None
+            sector = info.get("sector")
         except Exception:  # noqa: BLE001 - every field below is a nice-to-have
             pass
 
@@ -196,6 +205,10 @@ class YFinanceProvider(MarketDataProvider):
             "price_to_book": price_to_book,
             "return_on_equity_pct": return_on_equity_pct,
             "profit_margin_pct": profit_margin_pct,
+            "net_income": net_income,
+            "total_cash": total_cash,
+            "revenue_growth_pct": revenue_growth_pct,
+            "sector": sector,
         }
 
     def get_history(self, symbol: str, range_key: str) -> list[dict]:

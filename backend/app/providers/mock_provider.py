@@ -64,6 +64,23 @@ _MARKET_CAPS: dict[str, float] = {
     "JPM": 0.65e12,
 }
 
+# symbol -> GICS-style sector, matching yfinance's own `info["sector"]` naming
+# (e.g. "Consumer Cyclical", not "Consumer Discretionary") so the "Healthy
+# growth technology stocks" preset's sector filter behaves the same offline.
+_SECTORS: dict[str, str] = {
+    "AAPL": "Technology",
+    "MSFT": "Technology",
+    "NVDA": "Technology",
+    "AMD": "Technology",
+    "TSLA": "Consumer Cyclical",
+    "AMZN": "Consumer Cyclical",
+    "GOOGL": "Communication Services",
+    "META": "Communication Services",
+    "NFLX": "Communication Services",
+    "JPM": "Financial Services",
+    # SPY is an ETF -- no sector, same as the real yfinance response for it.
+}
+
 # Days-to-expiration cycles offered per symbol. One is deliberately < 14 days
 # so the "expiration >= 2 weeks" filter has something to reject.
 _DTE_CYCLES = [7, 21, 45, 90, 365]
@@ -175,7 +192,9 @@ class MockProvider(MarketDataProvider):
             "open": round(underlying.price * (1 + rng.uniform(-0.005, 0.005)), 2),
             "day_high": round(underlying.price * 1.01, 2),
             "day_low": round(underlying.price * 0.99, 2),
-            "year_high": round(underlying.price * rng.uniform(1.15, 1.45), 2),
+            # Sometimes barely above price (near its high) and sometimes well above, so presets
+            # like "close to new-high" have a realistic mix to filter in mock mode too.
+            "year_high": round(underlying.price * rng.uniform(1.0, 1.4), 2),
             "year_low": round(underlying.price * rng.uniform(0.55, 0.85), 2),
             "volume": rng.randint(2_000_000, 60_000_000),
             "market_cap": _MARKET_CAPS.get(underlying.symbol),
@@ -186,6 +205,10 @@ class MockProvider(MarketDataProvider):
             "price_to_book": round(rng.uniform(2.0, 18.0), 2),
             "return_on_equity_pct": round(rng.uniform(8.0, 40.0), 2),
             "profit_margin_pct": round(rng.uniform(4.0, 32.0), 2),
+            "net_income": round(_MARKET_CAPS[underlying.symbol] * rng.uniform(0.02, 0.09), 0) if underlying.symbol in _MARKET_CAPS else None,
+            "total_cash": round(_MARKET_CAPS[underlying.symbol] * rng.uniform(0.02, 0.15), 0) if underlying.symbol in _MARKET_CAPS else None,
+            "revenue_growth_pct": round(rng.uniform(-5.0, 35.0), 2) if underlying.symbol in _MARKET_CAPS else None,
+            "sector": _SECTORS.get(underlying.symbol),
         }
 
     def screen_stocks(self, criteria: StockScreenCriteria) -> list[dict]:

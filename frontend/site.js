@@ -607,6 +607,7 @@ function onTabShown(name) {
   }
   if (name === "rgscreener") {
     loadScanFieldsOnce();
+    loadScanPresetsOnce();
     runProfitScreener();
   }
   if (name === "level2") loadLevel2("AAPL");
@@ -1227,7 +1228,8 @@ function renderProfitScreenerRows() {
 
 let scanFieldsByCategory = null; // {category: [{key,label,unit}]} once loaded
 let scanFieldsByKey = {};
-let activeScanFilters = []; // [{field, min, max}]
+let activeScanFilters = []; // [{field, min, max, equals}]
+let activePresetKey = null; // which preset tab (if any) matches the current filters/sort
 
 async function loadScanFieldsOnce() {
   if (scanFieldsByCategory) return;
@@ -1243,6 +1245,42 @@ async function loadScanFieldsOnce() {
   }
 }
 
+// --- Preset tabs (TradingView-style saved views, e.g. "Most capitalized"): fetched from the
+// server so adding a preset later doesn't need a frontend deploy. Clicking one replaces the
+// active filters/sort wholesale; editing filters by hand afterward deselects the tab again. ---
+
+let scanPresets = null; // [{key,label,filters,sort_field,sort_dir}] once loaded
+
+async function loadScanPresetsOnce() {
+  if (scanPresets) return;
+  try {
+    scanPresets = (await getJSON("/public/scan-presets")).presets;
+  } catch {
+    scanPresets = [];
+  }
+  renderPresetTabs();
+}
+
+function renderPresetTabs() {
+  const container = document.getElementById("presetTabs");
+  if (!container || !scanPresets) return;
+  container.innerHTML = scanPresets
+    .map((p) => `<button type="button" class="preset-tab${p.key === activePresetKey ? " is-active" : ""}" data-preset-key="${p.key}">${p.label}</button>`)
+    .join("");
+  container.querySelectorAll(".preset-tab").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const preset = scanPresets.find((p) => p.key === btn.dataset.presetKey);
+      if (!preset) return;
+      activePresetKey = preset.key;
+      activeScanFilters = preset.filters.map((f) => ({ field: f.field, min: f.min, max: f.max, equals: f.equals }));
+      profitScreenerSort = { key: preset.sort_field, dir: preset.sort_dir };
+      renderPresetTabs();
+      renderActiveScanFilters();
+      runProfitScreener();
+    });
+  });
+}
+
 function renderActiveScanFilters() {
   const container = document.getElementById("activeScanFilters");
   if (!activeScanFilters.length) {
@@ -1251,25 +1289,38 @@ function renderActiveScanFilters() {
   }
   container.innerHTML = activeScanFilters
     .map((f, i) => {
-      const meta = scanFieldsByKey[f.field] || { label: f.field, unit: "" };
+      // "sector" isn't in the numeric picker's registry (it's matched by `equals`, used only by
+      // presets), so it has no entry in scanFieldsByKey -- give it a readable label by hand.
+      const meta = scanFieldsByKey[f.field] || { label: f.field === "sector" ? "Sector" : f.field, unit: "" };
+      // An `equals` filter (e.g. a preset's sector match) is categorical, not a range -- there's
+      // no min/max to edit, just the match and a way to remove it.
+      const inputs = f.equals
+        ? `<span class="filter-chip-value">${f.equals}</span><span></span>`
+        : `<input type="number" step="any" placeholder="Min" class="filter-min" value="${f.min ?? ""}" />
+           <input type="number" step="any" placeholder="Max" class="filter-max" value="${f.max ?? ""}" />`;
       return `<div class="filter-chip" data-filter-index="${i}">
         <span class="filter-chip-label">${meta.label}${meta.unit ? ` (${meta.unit})` : ""}</span>
-        <input type="number" step="any" placeholder="Min" class="filter-min" value="${f.min ?? ""}" />
-        <input type="number" step="any" placeholder="Max" class="filter-max" value="${f.max ?? ""}" />
+        ${inputs}
         <button type="button" class="filter-chip-remove" aria-label="Remove filter">&times;</button>
       </div>`;
     })
     .join("");
   container.querySelectorAll(".filter-chip").forEach((chip) => {
     const i = Number(chip.dataset.filterIndex);
-    chip.querySelector(".filter-min").addEventListener("input", (e) => {
+    chip.querySelector(".filter-min")?.addEventListener("input", (e) => {
       activeScanFilters[i].min = e.target.value === "" ? null : parseFloat(e.target.value);
+      activePresetKey = null;
+      renderPresetTabs();
     });
-    chip.querySelector(".filter-max").addEventListener("input", (e) => {
+    chip.querySelector(".filter-max")?.addEventListener("input", (e) => {
       activeScanFilters[i].max = e.target.value === "" ? null : parseFloat(e.target.value);
+      activePresetKey = null;
+      renderPresetTabs();
     });
     chip.querySelector(".filter-chip-remove").addEventListener("click", () => {
       activeScanFilters.splice(i, 1);
+      activePresetKey = null;
+      renderPresetTabs();
       renderActiveScanFilters();
     });
   });
@@ -1298,7 +1349,9 @@ function renderScanFilterModalBody() {
       const key = btn.dataset.fieldKey;
       const idx = activeScanFilters.findIndex((f) => f.field === key);
       if (idx >= 0) activeScanFilters.splice(idx, 1);
-      else activeScanFilters.push({ field: key, min: null, max: null });
+      else activeScanFilters.push({ field: key, min: null, max: null, equals: null });
+      activePresetKey = null;
+      renderPresetTabs();
       renderActiveScanFilters();
       renderScanFilterModalBody();
     });
@@ -1341,8 +1394,8 @@ async function runProfitScreener() {
   if (maxPrice) params.set("max_price", maxPrice);
 
   const activeFiltersPayload = activeScanFilters
-    .filter((f) => f.min !== null || f.max !== null)
-    .map((f) => ({ field: f.field, min: f.min, max: f.max }));
+    .filter((f) => f.min !== null || f.max !== null || f.equals)
+    .map((f) => ({ field: f.field, min: f.min, max: f.max, equals: f.equals || undefined }));
   if (activeFiltersPayload.length) params.set("filters", JSON.stringify(activeFiltersPayload));
 
   btn.disabled = true;

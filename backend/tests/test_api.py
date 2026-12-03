@@ -239,7 +239,7 @@ def test_public_profit_screener_filters_narrow_results(client):
     resp = client.get("/api/public/profit-screener", params={"filters": filters})
     assert resp.status_code == 200
     body = resp.json()
-    assert body["filters"] == [{"field": "pe_ratio", "min": None, "max": cutoff}]
+    assert body["filters"] == [{"field": "pe_ratio", "min": None, "max": cutoff, "equals": None}]
     assert body["stocks"]
     assert all(s["pe_ratio"] <= cutoff for s in body["stocks"])
     assert len(body["stocks"]) < len(base)
@@ -271,6 +271,59 @@ def test_public_scan_fields_lists_categories(client):
     assert {"price", "volume", "relative_volume", "atr"} <= price_keys
     fundamentals_keys = {f["key"] for f in categories["Fundamentals"]}
     assert {"pe_ratio", "eps", "dividend_yield_pct"} <= fundamentals_keys
+
+
+def test_public_scan_presets_lists_all_presets(client):
+    resp = client.get("/api/public/scan-presets")
+    assert resp.status_code == 200
+    presets = resp.json()["presets"]
+    keys = {p["key"] for p in presets}
+    assert keys == {
+        "all", "most_capitalized", "highest_net_income", "highest_cash",
+        "new_high_undervalued", "healthy_growth_tech", "high_capital_efficiency", "large_efficient_innovative",
+    }
+    all_preset = next(p for p in presets if p["key"] == "all")
+    assert all_preset["filters"] == []
+
+
+def test_public_profit_screener_healthy_growth_tech_preset_filters_by_sector(client):
+    filters = json.dumps([
+        {"field": "sector", "equals": "Technology"},
+        {"field": "revenue_growth_pct", "min": 10.0},
+        {"field": "profit_margin_pct", "min": 0.0},
+    ])
+    resp = client.get("/api/public/profit-screener", params={"filters": filters})
+    assert resp.status_code == 200
+    stocks = resp.json()["stocks"]
+    for s in stocks:
+        assert s["sector"] == "Technology"
+        assert s["revenue_growth_pct"] >= 10.0
+        assert s["profit_margin_pct"] >= 0.0
+
+
+def test_public_profit_screener_new_high_undervalued_preset(client):
+    filters = json.dumps([
+        {"field": "pct_from_high_pct", "min": -10.0, "max": 0.0},
+        {"field": "pe_ratio", "min": 0.0, "max": 25.0},
+    ])
+    resp = client.get("/api/public/profit-screener", params={"filters": filters})
+    assert resp.status_code == 200
+    for s in resp.json()["stocks"]:
+        assert -10.0 <= s["pct_from_high_pct"] <= 0.0
+        assert s["pe_ratio"] <= 25.0
+
+
+def test_public_profit_screener_includes_net_income_cash_and_sector(client):
+    resp = client.get("/api/public/profit-screener")
+    assert resp.status_code == 200
+    stocks = resp.json()["stocks"]
+    assert stocks
+    # SPY is an ETF in the mock universe -- no net income/cash/sector, same as a real screener.
+    by_symbol = {s["symbol"]: s for s in stocks}
+    assert by_symbol["AAPL"]["net_income"] is not None
+    assert by_symbol["AAPL"]["total_cash"] is not None
+    assert by_symbol["AAPL"]["sector"] == "Technology"
+    assert by_symbol["SPY"]["sector"] is None
 
 
 def test_public_level2_is_labeled_simulated(client):

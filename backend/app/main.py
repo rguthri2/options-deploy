@@ -13,6 +13,7 @@ Endpoints:
   GET  /api/public/news?symbols=AAPL,MSFT   (public)
   GET  /api/public/screen-stocks?...        (public; criteria-based stock screener)
   GET  /api/public/scan-fields               (public; the "RG Profit Options Screener" field picker's registry)
+  GET  /api/public/scan-presets               (public; preset filter/sort "views" shown as tabs, e.g. "Most capitalized")
   GET  /api/public/profit-screener?...&filters=[{"field":,"min":,"max":}]
                                               (public; "RG Profit Options Screener" -- adds
                                               ADV/relative volume/ATR/fundamentals, ranked by
@@ -64,6 +65,7 @@ from .serializers import (
     underlying_to_dict,
 )
 from .scan_fields import SCAN_FIELDS, SCAN_FIELDS_BY_KEY, ScanFilter, apply_filters
+from .scan_presets import SCAN_PRESETS
 from .strategies import all_strategies, get_strategy
 from .technicals import average_true_range, average_volume
 from .trading import BrokerError, OrderRequest, effective_mode, get_broker
@@ -372,6 +374,26 @@ def public_scan_fields() -> dict:
     return {"categories": categories}
 
 
+@app.get("/api/public/scan-presets")
+def public_scan_presets() -> dict:
+    """Preset "views" for the RG Profit Options Screener, shown as clickable tabs (modeled on
+    Think-or-Swim/TradingView's own screener presets). See scan_presets.py's module docstring: the
+    exact thresholds are RG's own reconstruction, not a verified replica of TradingView's
+    (undisclosed) formulas."""
+    return {
+        "presets": [
+            {
+                "key": p.key,
+                "label": p.label,
+                "filters": [{"field": f.field, "min": f.min, "max": f.max, "equals": f.equals} for f in p.filters],
+                "sort_field": p.sort_field,
+                "sort_dir": p.sort_dir,
+            }
+            for p in SCAN_PRESETS
+        ]
+    }
+
+
 @app.get("/api/public/profit-screener")
 def rg_profit_options_screener(
     min_price: float = Query(0.0, ge=0),
@@ -428,15 +450,18 @@ def rg_profit_options_screener(
         for raw in raw_filters:
             if not isinstance(raw, dict) or "field" not in raw:
                 raise HTTPException(status_code=400, detail=f"Invalid filter entry: {raw!r}")
-            if raw["field"] not in SCAN_FIELDS_BY_KEY:
+            # "sector" isn't in the numeric picker (SCAN_FIELDS_BY_KEY) -- it's a string, matched
+            # by `equals` rather than min/max -- but the screener presets use it, so it's accepted
+            # here without being offered in /api/public/scan-fields.
+            if raw["field"] not in SCAN_FIELDS_BY_KEY and raw["field"] != "sector":
                 raise HTTPException(
                     status_code=400,
                     detail=f"Unknown filter field '{raw['field']}'. See /api/public/scan-fields.",
                 )
-            f_min, f_max = raw.get("min"), raw.get("max")
+            f_min, f_max, f_equals = raw.get("min"), raw.get("max"), raw.get("equals")
             if f_min is not None and f_max is not None and f_min > f_max:
                 raise HTTPException(status_code=400, detail=f"filter '{raw['field']}': min must be <= max")
-            scan_filters.append(ScanFilter(field=raw["field"], min=f_min, max=f_max))
+            scan_filters.append(ScanFilter(field=raw["field"], min=f_min, max=f_max, equals=f_equals))
 
     criteria = StockScreenCriteria(
         min_price=min_price,
@@ -470,7 +495,9 @@ def rg_profit_options_screener(
             pass
         volume = enriched.get("volume") or 0
         relative_volume = round(volume / avg_volume, 2) if avg_volume else None
-        enriched.update(avg_volume=avg_volume, relative_volume=relative_volume, atr=atr)
+        price, year_high = enriched.get("price"), enriched.get("year_high")
+        pct_from_high_pct = round((price / year_high - 1) * 100.0, 2) if price and year_high else None
+        enriched.update(avg_volume=avg_volume, relative_volume=relative_volume, atr=atr, pct_from_high_pct=pct_from_high_pct)
         rows.append(enriched)
 
     rows = apply_filters(rows, scan_filters)
@@ -485,7 +512,7 @@ def rg_profit_options_screener(
             "min_market_cap": min_market_cap,
             "limit": limit,
         },
-        "filters": [{"field": f.field, "min": f.min, "max": f.max} for f in scan_filters],
+        "filters": [{"field": f.field, "min": f.min, "max": f.max, "equals": f.equals} for f in scan_filters],
         "stocks": rows,
     }
 
