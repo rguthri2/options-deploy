@@ -16,7 +16,7 @@ import secrets
 import time
 from typing import Optional
 
-from fastapi import Cookie, HTTPException, Response
+from fastapi import Cookie, HTTPException, Request, Response
 
 from .config import get_settings
 
@@ -104,7 +104,23 @@ def clear_session_cookie(response: Response) -> None:
     response.delete_cookie(SESSION_COOKIE_NAME)
 
 
-def require_auth(session: Optional[str] = Cookie(default=None)) -> str:
+def is_readonly_key_valid(request: Request) -> bool:
+    """Separate, narrower door for read-only automated checks (see
+    READONLY_API_KEY in options-app.service): a bearer token compared in
+    constant time, accepted ONLY for GET requests, so a leaked or misused key
+    can read account/position state but never place an order, cancel one, or
+    change the broker mode -- those all go through POST, which this never
+    authenticates."""
+    settings = get_settings()
+    key = settings.readonly_api_key
+    if not key or request.method != "GET":
+        return False
+    header = request.headers.get("authorization", "")
+    given = header[7:] if header.startswith("Bearer ") else ""
+    return bool(given) and hmac.compare_digest(given, key)
+
+
+def require_auth(request: Request, session: Optional[str] = Cookie(default=None)) -> str:
     """FastAPI dependency: returns the logged-in username, or raises 401."""
     settings = get_settings()
     if not settings.secret_key or not settings.admin_username or not settings.admin_password_hash:
@@ -115,6 +131,8 @@ def require_auth(session: Optional[str] = Cookie(default=None)) -> str:
                 "(see scripts/create_admin.py) before this app can be used."
             ),
         )
+    if is_readonly_key_valid(request):
+        return "readonly-api-key"
     if session is None:
         raise HTTPException(status_code=401, detail="Not authenticated")
     username = verify_session_token(session, secret_key=settings.secret_key)

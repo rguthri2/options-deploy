@@ -18,6 +18,17 @@ Environment=SECRET_KEY=REPLACE_ME_WITH_OUTPUT_OF_create_admin.py
 Environment=ADMIN_USERNAME=REPLACE_ME
 Environment=ADMIN_PASSWORD_HASH=REPLACE_ME_WITH_OUTPUT_OF_create_admin.py
 
+# --- Optional: a separate key for read-only automated checks (e.g. an
+# assistant verifying scan/screener results). Most research endpoints
+# (/api/public/*, /api/scan, /api/screen) are already public and need no
+# key at all -- this only matters for the handful of endpoints behind
+# require_auth (account/positions/orders/broker). Sent as
+# "Authorization: Bearer <key>", it is accepted ONLY for GET requests, so it
+# can read account/position state but can never place or cancel an order or
+# change the broker mode. Generate with `openssl rand -hex 32`; leave unset
+# to disable this entirely.
+# Environment=READONLY_API_KEY=
+
 # --- Trading (optional -- these are the safe defaults: simulated paper
 # trading only). To enable real E*TRADE order placement, see
 # backend/deploy/CYBERPANEL.md's "Auth & trading setup" section -- it walks

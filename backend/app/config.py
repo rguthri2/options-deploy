@@ -30,6 +30,7 @@ class Settings:
     admin_password_hash: str  # empty string => auth is unset; app should refuse to serve
     cookie_secure: bool  # set False only for temporary plain-http local testing
     session_max_age_seconds: int
+    readonly_api_key: str  # optional; see auth.py's is_readonly_key_valid -- GET-only, never trading
 
     # --- Trading / brokers ---
     db_path: str
@@ -60,6 +61,7 @@ def get_settings() -> Settings:
         admin_password_hash=os.environ.get("ADMIN_PASSWORD_HASH", ""),
         cookie_secure=_bool_env("COOKIE_SECURE", True),
         session_max_age_seconds=int(os.environ.get("SESSION_MAX_AGE_SECONDS", str(12 * 3600))),
+        readonly_api_key=os.environ.get("READONLY_API_KEY", ""),
         db_path=os.environ.get("DB_PATH", "options_app.db"),
         active_broker=os.environ.get("ACTIVE_BROKER", "paper").lower(),
         live_trading_enabled=_bool_env("LIVE_TRADING_ENABLED", False),
